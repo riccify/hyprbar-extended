@@ -10,7 +10,38 @@ interfaces. It checks the Hyprland build and the exact installed titlebars
 library digest. After an update, review the interfaces and rerun the nested
 tests before changing the pins.
 
-## Build and try
+## Install on Omarchy
+
+The [latest release](https://github.com/riccify/hyprbar-extended/releases/latest)
+includes an x86-64 binary. This build requires Hyprland **0.57.2-12.1**,
+Omarchy Titlebars **0.7.4-1.1**, and the standard Omarchy Lua bootstrap.
+Run from a terminal in your Hyprland session without sudo.
+
+```bash
+curl -fsSL https://github.com/riccify/hyprbar-extended/releases/latest/download/install.sh | bash
+```
+
+This command executes the release installer. To review it first, download
+`install.sh` from Releases, read it and run `bash install.sh`. The installer
+checks the running build and the binary checksum, saves a copy of
+`hyprland.lua` under `~/.local/share/hyprbar-extended/backups/`, and inserts
+one marked line after `require("default.hypr.omarchy")`. It loads the add-on
+for the current session and subsequent logins. Unload a manual copy first.
+
+```bash
+hyprbar-extended version
+hyprbar-extended update
+hyprbar-extended uninstall
+```
+
+The command lives in `~/.local/bin`. The installer uses curl, jq, Python 3,
+flock, pacman and hyprctl. Remove add-on-only rules before uninstalling.
+Uninstallation keeps your backups and removes the managed line, binary
+and command. If the config fails validation the installer attempts to
+restore the previous installation. The published checksums detect damaged
+downloads. They are distributed by the same repository as the installer.
+
+## Build from source
 
 Use GCC with C++23, make, pkg-config, curl, OpenSSL and the development
 headers matching the running Hyprland. The Makefile downloads two pinned
@@ -103,3 +134,14 @@ button data and typed configuration readers to the current window.
 Input callbacks run with the same settings. Each styled window owns its
 icon texture cache. This depends on synchronous processing and the private
 layouts of both projects. Always test new builds in a nested session.
+
+## Release process
+
+A `vMAJOR.MINOR.PATCH` tag starts the GitHub Actions build and creates
+a draft with the binary, installer, uninstaller and SHA256SUMS. A manual
+workflow run builds a preview artifact only. Before publishing, verify
+the draft hashes and test the exact packaged binary in a nested session.
+Run `packaging/package.sh v0.2.1` after a local build to prepare the same
+asset layout. Run `bash tests/installer.sh` to test checksum rejection,
+updating, a cold start, rollback and config restoration with local assets.
+Use `bash tests/installer.sh --online` to test the published latest installer.

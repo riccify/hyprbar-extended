@@ -15,7 +15,10 @@ main() {
     die() { echo "hyprbar-extended: $*" >&2; exit 1; }
     fetch() { curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$1" -o "$2"; }
     loaded() { hyprctl -j plugin list | jq -e --arg name "$1" 'any(.[]; .name == $name)' >/dev/null; }
-    verify() { echo "$1  $2" | sha256sum --check --status || die "Checksum mismatch for $2"; }
+    verify() {
+        [[ $1 =~ ^[0-9a-f]{64}$ ]] && [[ $(sha256sum < "$2" | cut -d' ' -f1) == "$1" ]] ||
+            die "Checksum mismatch for $2"
+    }
     case "$action" in
         version|--version) echo "$tag"; return ;;
         install|update|uninstall) ;;
@@ -58,6 +61,9 @@ main() {
         die "Unload the manually loaded add-on first"
     fi
     if [[ $action == install ]]; then
+        if [[ -n $old && $(printf '%s\n' "$old" "$tag" | sort -V | tail -1) != "$tag" ]]; then
+            die "A newer version is already installed ($old)"
+        fi
         [[ $(uname -m) == x86_64 ]] || die "Requires x86-64"
         [[ $(pacman -Q hyprland) == 'hyprland 0.57.2-12.1' ]] || die "Requires Hyprland 0.57.2-12.1"
         [[ $(pacman -Q omarchy-hyprland-titlebars) == 'omarchy-hyprland-titlebars 0.7.4-1.1' ]] ||
@@ -79,7 +85,8 @@ main() {
             verify "$(awk -v file="$asset" '$2==file {print $1}' "$tmp/SHA256SUMS")" "$tmp/$asset"
         done
         verify "$expected" "$tmp/hyprbar-extended.so"
-        if ldd "$tmp/hyprbar-extended.so" | grep 'not found'; then die "Missing runtime libraries"; fi
+        deps=$(ldd "$tmp/hyprbar-extended.so") || die "Cannot inspect runtime dependencies"
+        [[ $deps != *"not found"* ]] || die "Missing runtime libraries. Check ldd output for the release binary."
     fi
 
     cp -p "$config" "$tmp/original"

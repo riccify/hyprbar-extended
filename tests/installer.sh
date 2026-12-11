@@ -14,10 +14,15 @@ export PATH="$HOME/bin:$HOME/.local/bin:$PATH"
 mkdir -p "$HOME/bin" "$XDG_CACHE_HOME/hyprland" "$XDG_CONFIG_HOME/hypr"
 config="$XDG_CONFIG_HOME/hypr/hyprland.lua"
 if [[ ${1:-} != --online ]]; then
+    mkdir -p "$HOME/previous"
+    cp "$ASSETS/hyprbar-extended.so" "$HOME/previous/"
+    sed "s/^    tag=.*/    tag='v0.0.1'/" "$ASSETS/install.sh" >"$HOME/previous/install.sh"
+    (cd "$HOME/previous" && sha256sum hyprbar-extended.so install.sh >SHA256SUMS)
     cat > "$HOME/bin/curl" <<'STUB'
 #!/usr/bin/env bash
 set -eu
 while [[ "$1" != https://github.com/* ]]; do shift; done
+if [[ $1 == */v0.0.1/* ]]; then ASSETS="$HOME/previous"; fi
 cp "$ASSETS/${1##*/}" "$3"
 STUB
     chmod +x "$HOME/bin/curl"
@@ -49,7 +54,18 @@ start() {
 }
 trap 'kill "$h" 2>/dev/null || true' EXIT
 start original
-bash "$ASSETS/install.sh"
+if [[ ${1:-} != --online ]]; then
+    echo "corrupt" >>previous/hyprbar-extended.so
+    if bash previous/install.sh; then exit 1; fi
+    cmp original "$config"
+    cp "$ASSETS/hyprbar-extended.so" previous/
+    bash previous/install.sh
+    test "$(hyprbar-extended version)" = v0.0.1
+    hyprbar-extended update
+    test "$(hyprbar-extended version)" = "$(bash "$ASSETS/install.sh" version)"
+else
+    curl -fsSL https://github.com/riccify/hyprbar-extended/releases/latest/download/install.sh | bash
+fi
 hyprbar-extended version
 hyprbar-extended update
 [[ $(grep -c 'managed by hyprbar-extended' "$config") == 1 ]]
@@ -58,6 +74,10 @@ wait "$h" || true
 echo 'hl.window_rule({match={class="demo"},["hyprbars:button_color"]="#00ffff"})' >>"$config"
 start restart
 hyprctl -j plugin list |jq -e 'any(.[]; .name=="hyprbar-extended")'
+if hyprbar-extended uninstall; then exit 1; fi
+sleep 1
+hyprctl -j plugin list |jq -e 'any(.[]; .name=="hyprbar-extended")'
+test -z "$(hyprctl configerrors)"
 sed -i '$d' "$config"
 sleep .7
 hyprbar-extended uninstall
