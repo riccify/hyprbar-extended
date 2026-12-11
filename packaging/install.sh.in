@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# hyprbar-extended managed installer
+set -euo pipefail
+
+main() {
+    tag='@TAG@'
+    expected='@BINARY@'
+    url=https://github.com/riccify/hyprbar-extended/releases
+    root="$HOME/.local/share/hyprbar-extended"
+    cli="$HOME/.local/bin/hyprbar-extended"
+    config="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
+    marker='-- managed by hyprbar-extended'
+    action=${1:-install}
+
+    die() { echo "hyprbar-extended: $*" >&2; exit 1; }
+    fetch() { curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$1" -o "$2"; }
+    loaded() { hyprctl -j plugin list | jq -e --arg name "$1" 'any(.[]; .name == $name)' >/dev/null; }
+    verify() { echo "$1  $2" | sha256sum --check --status || die "Checksum mismatch for $2"; }
+    case "$action" in
+        version|--version) echo "$tag"; return ;;
+        install|update|uninstall) ;;
+        *) die "Use install, update, uninstall or version" ;;
+    esac
+    (( EUID != 0 )) || die "Run as your desktop user, without sudo"
+    for tool in curl jq hyprctl sha256sum flock python3; do
+        command -v "$tool" >/dev/null || die "Missing $tool"
+    done
+    : "${XDG_RUNTIME_DIR:?Run inside your Omarchy session}"
+    tmp=$(mktemp -d)
+    trap 'rm -rf -- "$tmp"' EXIT
+    if [[ $action == update ]]; then
+        fetch "$url/latest/download/install.sh" "$tmp/latest"
+        fetch "$url/latest/download/SHA256SUMS" "$tmp/checks"
+        verify "$(awk '$2=="install.sh" {print $1}' "$tmp/checks")" "$tmp/latest"
+        bash "$tmp/latest" install
+        return
+    fi
+    exec 9>"$XDG_RUNTIME_DIR/hyprbar-extended.lock"
+    flock -n 9 || die "Another installation is running"
+    [[ -f $config ]] || die "Cannot find $config"
+    config=$(realpath "$config")
+    [[ -O $config && -w $config ]] || die "Expected a writable user-owned config"
+    if [[ -e $cli || -L $cli ]]; then
+        [[ ! -L $cli ]] && grep -qxF '# hyprbar-extended managed installer' "$cli" || die "Refusing to overwrite $cli"
+    fi
+    old=''
+    if [[ -f $root/current ]]; then
+        old=$(cat "$root/current")
+        [[ $old =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Invalid installed version"
+    fi
+    oldfile="$root/$old/hyprbar-extended.so"
+    target="$root/$tag/hyprbar-extended.so"
+    if [[ $action == uninstall && -z $old ]]; then
+        echo "No managed installation found"
+        return
+    fi
+    if loaded hyprbar-extended && [[ -z $old ]]; then
+        die "Unload the manually loaded add-on first"
+    fi
+    if [[ $action == install ]]; then
+        [[ $(uname -m) == x86_64 ]] || die "Requires x86-64"
+        [[ $(pacman -Q hyprland) == 'hyprland 0.57.2-12.1' ]] || die "Requires Hyprland 0.57.2-12.1"
+        [[ $(pacman -Q omarchy-hyprland-titlebars) == 'omarchy-hyprland-titlebars 0.7.4-1.1' ]] ||
+            die "Requires omarchy-hyprland-titlebars 0.7.4-1.1"
+        [[ $(hyprctl -j version | jq -r .commit) == 11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947 ]] ||
+            die "Running Hyprland differs from the supported build. Restart after upgrading."
+        verify 1e781bf66e2f261e6fb05bb233969766778964bf3296094b4bd7668a77565257 /usr/lib/omarchy-hyprland-titlebars/titlebars.so
+        loaded hyprbars || die "Enable Omarchy titlebars first"
+        hyprctl getoption plugin:hyprbars:bar_app_icon | grep -Eq '^(bool|int):' || die "Expected original Omarchy titlebars"
+        if [[ $old == "$tag" && -f $target && -x $cli ]] && loaded hyprbar-extended && grep -qF -- "$marker" "$config"; then
+            verify "$expected" "$target"
+            echo "Already installed $tag"
+            return
+        fi
+        base="$url/download/$tag"
+        fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS"
+        for asset in hyprbar-extended.so install.sh; do
+            fetch "$base/$asset" "$tmp/$asset"
+            verify "$(awk -v file="$asset" '$2==file {print $1}' "$tmp/SHA256SUMS")" "$tmp/$asset"
+        done
+        verify "$expected" "$tmp/hyprbar-extended.so"
+        if ldd "$tmp/hyprbar-extended.so" | grep 'not found'; then die "Missing runtime libraries"; fi
+    fi
+
+    cp -p "$config" "$tmp/original"
+    python3 - "$tmp/original" "$tmp/new" "$action" "$tag" "$marker" <<'PY'
+import pathlib, re, sys
+src, dst, action, tag, marker = sys.argv[1:]
+lines = pathlib.Path(src).read_bytes().decode().splitlines(keepends=True)
+lines = [line for line in lines if not line.rstrip().endswith(marker)]
+if action == 'install':
+    anchor = re.compile(r"""^\s*require\s*\(?\s*['"]default\.hypr\.omarchy['"]""")
+    pos = next((i for i, line in enumerate(lines) if anchor.match(line)), None)
+    if pos is None:
+        sys.exit("Cannot identify the Omarchy defaults in hyprland.lua. Config unchanged.")
+    lines[pos] = lines[pos].rstrip('\r\n') + '\n'
+    lines.insert(pos+1, f'if hl.plugin.hyprbars then hl.plugin.load(os.getenv("HOME") .. "/.local/share/hyprbar-extended/{tag}/hyprbar-extended.so") end {marker}\n')
+pathlib.Path(dst).write_bytes(''.join(lines).encode())
+PY
+    mkdir -p "$root/backups" "$(dirname "$cli")"
+    backup=$(mktemp "$root/backups/hyprland.lua.XXXXXXXX")
+    cp -p "$tmp/original" "$backup"
+    echo "Config backup: $backup"
+    if [[ $action == install ]]; then
+        mkdir -p "$root/$tag"
+        install -m755 "$tmp/hyprbar-extended.so" "$target.new"
+        mv -Tf "$target.new" "$target"
+    fi
+    replace_config() {
+        local file
+        file=$(mktemp "$config.XXXXXXXX")
+        cp -p "$tmp/original" "$file"
+        cat "$1" > "$file"
+        mv -Tf "$file" "$config"
+    }
+    was_loaded=0
+    if loaded hyprbar-extended; then was_loaded=1; fi
+    rollback() {
+        set +e
+        trap - EXIT
+        echo "Restoring previous installation" >&2
+        if cmp -s "$tmp/new" "$config"; then replace_config "$tmp/original"; fi
+        if [[ $action == install && $tag != "$old" ]] && loaded hyprbar-extended; then
+            hyprctl plugin unload "$target"
+        fi
+        if (( was_loaded )) && ! loaded hyprbar-extended; then hyprctl plugin load "$oldfile"; fi
+        hyprctl reload
+        rm -rf -- "$tmp"
+        exit 1
+    }
+    cmp -s "$tmp/original" "$config" || die "Config changed during installation"
+    trap rollback EXIT
+    if (( was_loaded )) && [[ $action == uninstall || $old != "$tag" ]]; then
+        hyprctl plugin unload "$oldfile"
+        sleep .5
+        if loaded hyprbar-extended; then die "Could not unload old version"; fi
+    fi
+    replace_config "$tmp/new"
+    hyprctl reload
+    sleep 1
+    if [[ $action == install ]] && ! loaded hyprbar-extended; then
+        hyprctl plugin load "$target"
+        hyprctl reload
+        sleep 1
+    fi
+    errors=$(hyprctl configerrors)
+    [[ -z $errors ]] || die "Config errors. Remove add-on-only rules before uninstalling. $errors"
+    if [[ $action == install ]]; then
+        loaded hyprbar-extended || die "Add-on did not load"
+        install -m755 "$tmp/install.sh" "$cli.new"
+        printf '%s\n' "$tag" > "$root/current.new"
+        mv -Tf "$cli.new" "$cli"
+        mv -Tf "$root/current.new" "$root/current"
+        echo "Installed hyprbar-extended $tag. Run hyprbar-extended update or hyprbar-extended uninstall."
+    else
+        if loaded hyprbar-extended; then die "Add-on is still loaded"; fi
+        rm -f -- "$cli" "$root/current"
+        echo "Uninstalled hyprbar-extended. Config backups retained."
+    fi
+    trap 'rm -rf -- "$tmp"' EXIT
+    if [[ -n $old && ( $action == uninstall || $old != "$tag" ) ]]; then
+        rm -f -- "$oldfile"
+        rmdir "$root/$old" 2>/dev/null || true
+    fi
+}
+main "$@"

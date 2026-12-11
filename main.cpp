@@ -87,7 +87,7 @@ void wrapInput(Window& entry, const CHyprSignalListener& listener, bool movement
 }
 
 void refresh(PHLWINDOW w, bool force = false, const std::optional<std::string>* label = nullptr) {
-    if (!w || !state || !*state) return;
+    if (!w || !state || !*state || !g_pDecorationPositioner) return;
     RuleSet rules;
     for (const auto& [id, prop] : w->m_ruleApplicator->m_otherProps.props) {
         auto key = registered.find(id);
@@ -267,7 +267,7 @@ void cleanup() {
     submitHook = positionHook = boxHook = nullptr;
     for (auto& [key, entry] : old) {
         if (entry) {
-            if (auto bar = entry->bar.lock()) {
+            if (auto bar = entry->bar.lock(); bar && g_pDecorationPositioner) {
                 bar->m_bTitleColorChanged = true;
                 bar->m_iButtonHoverState = 0;
                 g_pDecorationPositioner->repositionDeco(bar.get());
@@ -284,7 +284,6 @@ void cleanup() {
 }
 
 void setup() {
-    if (!g_pDecorationPositioner) throw std::runtime_error("No Hyprland decoration positioner");
     if (std::string(__hyprland_api_get_hash()) != __hyprland_api_get_client_hash())
         throw std::runtime_error("Mismatched Hyprland headers");
     // Private ABI. Refuse untested builds even if the symbol names match.
@@ -336,7 +335,8 @@ void setup() {
     closing = events.window.close.listen([](PHLWINDOW w) { windows.erase(w.get()); });
     if (!HyprlandAPI::addLuaFunction(owner, "hyprbars", "set_title", setTitle))
         throw std::runtime_error("Cannot register hyprbars.set_title");
-    refreshAll();
+    // During a cold start Hyprland creates its positioner after loading plugins.
+    if (g_pDecorationPositioner) refreshAll();
     HyprlandAPI::reloadConfig();
 }
 }
@@ -350,6 +350,6 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         cleanup();
         throw;
     }
-    return {"hyprbar-extended", "Window rules for Omarchy titlebars", "riccify", "0.2"};
+    return {"hyprbar-extended", "Window rules for Omarchy titlebars", "riccify", "0.2.1"};
 }
 APICALL EXPORT void PLUGIN_EXIT() { cleanup(); }
