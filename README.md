@@ -1,169 +1,105 @@
 # Hyprbar Extended
 
-Customize title bars and button icons per window in Hyprland. Based on
-[Hyprbars by Hypr Development](https://github.com/hyprwm/hyprland-plugins/tree/83a30fa111e92514d155b8fdf158f820246a3c42/hyprbars).
-Tested on Hyprland 0.57.2. The plugin namespace remains `hyprbars`.
+Per-window overrides for [Omarchy Titlebars](https://github.com/omacom/omarchy-hyprland-titlebars).
+Omarchy continues to draw the bars, icons and hover highlights. A window
+without an override keeps its Omarchy appearance and input handling.
 
-See [window rules](#window-rules) for Lua examples and [local build](#local-build) for compilation.
+**Experimental.** Tested on x86-64 with Hyprland 0.57.2 and the Omarchy
+`omarchy-hyprland-titlebars 0.7.4-1.1` package. This add-on uses internal
+interfaces. It checks the Hyprland build and the exact installed titlebars
+library digest. After an update, review the interfaces and rerun the nested
+tests before changing the pins.
 
-![image](https://github.com/user-attachments/assets/184a66b9-eb91-4f6f-8953-b265a2735939)
+## Build and try
 
-## Config
-
-All config options are in `plugin:hyprbars`:
-
-```
-plugin {
-    hyprbars {
-        # example config
-        bar_height = 20
-
-        # example buttons (R -> L)
-        # hyprbars-button = color, size, on-click
-        hyprbars-button = rgb(ff4040), 10, 󰖭, hyprctl dispatch killactive
-        hyprbars-button = rgb(eeee11), 10, , hyprctl dispatch fullscreen 1
-
-        # cmd to run on double click of the bar
-        on_double_click = hyprctl dispatch fullscreen 1
-    }
-}
-```
-
-| property | type | description | default |
-| --- | --- | --- | --- |
-`workspace_tag` | string | When set, only floating windows with this tag show a bar. | empty
-`button_rounding` | int | Button background corner radius. A negative value draws circles. | -1
-`enabled` | bool | whether to enable the bars |
-`bar_color` | color | bar's background color
-`bar_height` | int | bar's height | `15`
-`bar_blur` | bool | whether to blur the bar. Also requires the global blur to be enabled.
-`col.text` | color | bar's title text color
-`bar_title_enabled` | bool | whether to render the title | `true`
-`bar_text_size` | int | bar's title text font size | `10`
-`bar_text_weight` | font weight | bar's title text weight. Named (`thin`, `light`, `normal`, `medium`, `semibold`, `bold`, `ultrabold`, `heavy`, ...) or integer 100-1000 | `400`
-`bar_text_font` | str | bar's title text font | `Sans`
-`bar_text_align` | left, center | bar's title text alignment | `center`
-`bar_buttons_alignment` | right, left | bar's buttons alignment | `right`
-`bar_part_of_window` | bool | whether the bar is a part of the main window (if it is, stuff like shadows render around it)
-`bar_precedence_over_border` | bool | whether the bar should have a higher priority than the border (border will be around the bar)
-`bar_padding` | int | left / right edge padding | `7`
-`bar_button_padding` | int | padding between the buttons | `5`
-`icon_on_hover` | bool | whether the icons show on mouse hovering over the buttons | `false`
-`buttons_on_hover` | bool | whether the buttons are only drawn while the cursor is over the bar | `false`
-`inactive_button_color` | col | buttons bg color when window isn't focused
-`on_double_click` | str | command to run on double click of the bar (not on a button)
-
-## Buttons Config
-
-Use the `hyprbars-button` keyword.
-
-```ini
-hyprbars-button = bgcolor, size, icon, on-click, fgcolor
-```
-
-Please note it _has_ to be inside `plugin { hyprbars { } }`.
-
-For Lua config, use `hl.config` for plugin options and
-`hl.plugin.hyprbars.add_button` for buttons:
-
-```lua
-hl.config({
-    plugin = {
-        hyprbars = {
-            bar_height = 20,
-            on_double_click = "hyprctl dispatch fullscreen 1",
-        },
-    },
-})
-
-hl.plugin.hyprbars.add_button({
-    id = "close",
-    bg_color = "rgb(ff4040)",
-    fg_color = "rgb(ffffff)",
-    size = 10,
-    icon = "X",
-    action = "hyprctl dispatch 'hl.dsp.window.close()'",
-})
-
-hl.plugin.hyprbars.add_button({
-    id = "maximize",
-    bg_color = "rgb(eeee11)",
-    fg_color = "rgb(000000)",
-    size = 10,
-    icon = "_",
-    action = [[hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })']],
-})
-```
-
-`hl.plugin.hyprbars.set_title` shows a title of your choosing in a window's bar
-in place of the window's own. It takes a window or a window selector, and the
-title; leaving the title out shows the window's own title again. From a script,
-call it through `hyprctl eval`:
+Use GCC with C++23, make, pkg-config, curl, OpenSSL and the development
+headers matching the running Hyprland. The Makefile downloads two pinned
+headers from Omarchy and checks their SHA-256 digests. For an offline build
+pass `TITLEBARS_HEADERS=/path/to/omarchy-hyprland-titlebars` to make.
 
 ```bash
-hyprctl eval 'hl.plugin.hyprbars.set_title("address:0x55d1a2b3c4d0", "Notes")'
-hyprctl eval 'hl.plugin.hyprbars.set_title("address:0x55d1a2b3c4d0")'
+make
+hyprctl plugin list
+hyprctl plugin load "$PWD/hyprbar-extended.so"
+hyprctl configerrors
+```
+
+Load the packaged Omarchy titlebars plugin first. The earlier standalone
+`hyprbars.so` conflicts with it. To end a test, remove add-on-only rules
+from your config, then run `hyprctl plugin unload "$PWD/hyprbar-extended.so"`.
+Unload the add-on before unloading Omarchy titlebars. Rebuild only after
+unloading the binary, or load a separate copy for testing.
+
+## Example
+
+In Omarchy's Lua config, set just the properties you want to change.
+
+```lua
+o.window("brave-web.whatsapp.com__-Default", {
+    ["hyprbars:bar_color"] = "#1D1F1F",
+    ["hyprbars:bar_height"] = 34,
+    ["hyprbars:title"] = "WhatsApp",
+    ["hyprbars:title_color"] = "#e9edef",
+    ["hyprbars:button_color"] = "#e9edef",
+    ["hyprbars:button_size"] = 18,
+    ["hyprbars:button_hover_color"] = "#36454a",
+    ["hyprbars:close_hover_color"] = "#b43342",
+})
 ```
 
 ## Window rules
 
-Each window inherits the global settings. Matching rules override individual
-values and the defaults return when the rule stops matching.
+Prefix each field with `hyprbars:`. Omarchy handles `bar_color`,
+`title_color` and `no_bar` directly. Its floating-window, tag and
+client-side decoration policies still apply.
 
-```lua
-hl.window_rule({
-    match = { class = "brave-web.whatsapp.com__-Default" },
-    ["hyprbars:bar_color"] = "#1D1F1F",
-    ["hyprbars:title_color"] = "rgb(e9edef)",
-    ["hyprbars:bar_height"] = 32,
-    ["hyprbars:button_color"] = "#707878",
-    ["hyprbars:close_color"] = "#ff5f57",
-    ["hyprbars:close_fg_color"] = "#181818",
-    ["hyprbars:close_hover_color"] = "#ff8078",
-    ["hyprbars:close_size"] = 16,
-    ["hyprbars:minimize_color"] = "#febc2e",
-    ["hyprbars:maximize_hidden"] = true,
-})
-```
-
-Prefix each setting with `hyprbars:`.
-
-| Setting | Values |
+| Field | Effect |
 | --- | --- |
-| `no_bar`, `enabled` | Boolean. `no_bar = true` hides the bar even if enabled. |
-| `bar_color`, `title_color`, `inactive_button_color` | Color |
-| `button_color` | Icon color for all buttons, including unnamed buttons. Individual icon colors such as `close_fg_color` take precedence. Backgrounds stay unchanged. |
-| `bar_height` | 1–4096 |
-| `bar_padding`, `bar_button_padding` | 0–4096 |
-| `bar_text_font`, `bar_text_size`, `bar_text_weight` | Font name, size 1–512, numeric weight 100–1000 |
-| `bar_text_align`, `bar_buttons_alignment` | Title uses left or center. Buttons use left or right. |
-| `bar_title_enabled`, `bar_blur`, `bar_part_of_window`, `bar_precedence_over_border` | Boolean |
-| `icon_on_hover`, `buttons_on_hover` | Boolean |
-| `on_double_click` | Command |
+| `button_color` | Foreground of every button symbol |
+| `button_bg_color` | Button backgrounds |
+| `button_hover_color` or `hover_color` | Background beneath Omarchy's native hover tint |
+| `button_size` | All button sizes, 1–512 logical pixels. Choose a size that fits the bar. |
+| `button_rounding`, `button_border_size`, `button_border_color` | Corner radius (−1 for a circle), border width and color |
+| `inactive_button_color`, `bar_color_inactive` | Unfocused button backgrounds and bar color, subject to Omarchy's own color priorities |
+| `bar_height` | 1–4096 logical pixels |
+| `bar_padding`, `bar_button_padding` | Edge and inter-button spacing, 0–4096 |
+| `bar_buttons_alignment` | `left` or `right` |
+| `title` | Custom label. Enables the title unless explicitly disabled. An empty string hides it. |
+| `bar_title_enabled`, `bar_app_icon` | Show the title or application icon |
+| `bar_text_font`, `bar_text_size`, `bar_text_weight` | Font family, size 1–512 and weight 100–1000 or a name such as `bold` |
+| `bar_text_align` | `left` or `center` |
+| `enabled`, `bar_blur`, `bar_part_of_window`, `bar_precedence_over_border` | Boolean settings |
+| `icon_on_hover`, `buttons_on_hover` | Show symbols when hovering a button, or show the buttons only while hovering the bar |
+| `on_double_click` | Command. Omarchy expands `%WINDOW%` to the window address. |
 
-Button and double-click commands can use `%WINDOW%` for the target window address, including the `0x` prefix.
+Individual button settings take priority over common window settings.
+Use Omarchy's `shape` names `close`, `minimize`, `maximize` and `tile`.
+Additional lowercase alphanumeric shapes present at add-on load are also
+recognized. The original Omarchy `add_button` function uses `shape` for identification.
 
-### Button rules
-
-Give a button an optional `id` in `add_button` as shown above. Use lowercase
-letters and digits. The names `bar` and `title` are reserved. If omitted,
-the plugin uses `shape` when supplied. Buttons without either field inherit
-the common icon color when set. Define custom buttons before their rules.
-The IDs `close`, `minimize`, `maximize` and `tile` are registered at startup.
-Rules style existing buttons and leave their actions unchanged.
-
-| Suffix | Effect |
+| Example | Effect |
 | --- | --- |
-| `_color` | Button background |
-| `_fg_color` | Icon color |
-| `_hover_color` | Background under the pointer. An inactive button color takes precedence. |
-| `_size` | Diameter from 1 to 512. Choose a size that fits the bar. |
-| `_hidden` | Set to true to remove the button and its click target. |
+| `close_fg_color` | X symbol color |
+| `close_color` | X button background |
+| `close_hover_color` | Hover background below the native tint |
+| `close_size` | X button size and click target |
+| `tile_hidden` | Remove the tile button from layout and input |
 
-### Local build
+For a temporary title, call
+`hl.plugin.hyprbars.set_title("address:0x1234", "Notes")` with the actual
+window address. Omit the label to restore the matching rule or Omarchy's
+default. The application window's own title remains unchanged.
 
-Run `make` in this directory with a C++23 compiler, pkg-config and headers
-matching the running Hyprland build. The output is `hyprbars.so`.
-Omarchy's packaged `titlebars.so` uses the same plugin namespace and adds
-features such as app icons. Load only one implementation
-per session. Building this directory leaves the installed plugin unchanged.
+## Tests and implementation
+
+Run `bash tests/test.sh` inside Wayland with foot, grim, jq and ImageMagick.
+It opens a nested Hyprland using an isolated runtime and config. Pixel checks
+expect a 2× output. The script prints the directory containing screenshots
+and logs. Optionally set `CLICK_TEST` to a test client that sends a left
+click at the current cursor position on the nested Wayland display.
+
+The add-on uses Hyprland render and layout hooks and scopes Omarchy's
+button data and typed configuration readers to the current window.
+Input callbacks run with the same settings. Each styled window owns its
+icon texture cache. This depends on synchronous processing and the private
+layouts of both projects. Always test new builds in a nested session.
