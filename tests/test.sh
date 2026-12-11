@@ -14,6 +14,15 @@ export HYPRLAND_NO_SD_VARS=1 HYPRLAND_NO_SD_NOTIFY=1
 export WAYLAND_DISPLAY="$parent"
 cd "$HOME"
 mkdir -p "$XDG_CACHE_HOME/hyprland" "$HOME/.cache/hyprland"
+export XDG_DATA_HOME="$HOME/data"
+mkdir -p "$XDG_DATA_HOME/applications"
+cat > "$XDG_DATA_HOME/applications/hb-test.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Test
+StartupWMClass=hb-test
+Icon=/usr/share/icons/hicolor/48x48/apps/foot.png
+DESKTOP
 Hyprland -c "$config" >h.log 2>&1 &
 h=$!
 trap 'kill "$h" 2>/dev/null || true' EXIT
@@ -53,6 +62,14 @@ sleep .8
 hyprctl plugin list
 test -z "$(hyprctl configerrors)"
 capture after
+for setting in false true; do
+    echo "$setting" >logo
+    hyprctl reload
+    sleep .8
+    test -z "$(hyprctl configerrors)"
+    grim "logo-$setting.png"
+done
+rm logo
 touch layout
 hyprctl reload
 sleep 1
@@ -92,6 +109,10 @@ scale=$(hyprctl -j monitors | jq -r '.[0].scale')
 pixels() {
     magick "$1.png" -crop "$2" +repage -depth 8 rgb:- | sha256sum
 }
+# Only the application logo changes. Global icon visibility is enabled.
+[[ "$(pixels after-control 360x60+120+100)" != "$(pixels logo-false 360x60+120+100)" ]]
+[[ "$(pixels after-control 600x60+120+100)" == "$(pixels logo-true 600x60+120+100)" ]]
+[[ "$(pixels logo-true 240x60+480+100)" == "$(pixels logo-false 240x60+480+100)" ]]
 for mode in '' -hover -control; do
     for stage in after cleared restored; do
         [[ "$(pixels before$mode 600x60+120+400)" == "$(pixels "$stage$mode" 600x60+120+400)" ]]
@@ -112,4 +133,4 @@ for color in 112233 22FF00 00FFFF FFCC00; do grep -q "#$color" colors; done
 [[ "$(pixels layout 5x5+216+106)" != "$(pixels layout-max 5x5+216+106)" ]]
 [[ "$(pixels label 238x80+300+76)" != "$(pixels layout-max 238x80+300+76)" ]]
 [[ "$(pixels label-reset 238x80+300+76)" == "$(pixels layout-max 238x80+300+76)" ]]
-echo "PASS: colors, title, size, alignment, hover, control window, reload and unload"
+echo "PASS: app logo, colors, title, size, alignment, hover, control window, reload and unload"

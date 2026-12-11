@@ -3,7 +3,7 @@ if not hl.plugin.hyprbars then return end
 hl.config({plugin={hyprbars={
     enabled=true, workspace_tag="demo", bar_height=30, bar_color="#1D1F1F",
     bar_padding=10, bar_button_padding=8, bar_precedence_over_border=true,
-    bar_title_enabled=false, button_rounding=0, bar_buttons_alignment="right"
+    bar_title_enabled=false, bar_app_icon=true, button_rounding=0, bar_buttons_alignment="right"
 }}})
 for _, shape in ipairs({"close", "tile", "maximize", "minimize"}) do
     hl.plugin.hyprbars.add_button({shape=shape,icon="x",bg_color="rgba(00000000)",fg_color="#eeeeee",size=20,action="echo " .. shape .. " >> " .. os.getenv("HOME") .. "/clicks"})
@@ -25,4 +25,11 @@ if io.open(os.getenv("HOME").."/layout", "r") then
         ["hyprbars:bar_text_font"]="monospace", ["hyprbars:bar_text_align"]="center",
         ["hyprbars:bar_color"]="#112233", ["hyprbars:bar_app_icon"]=false,
     })
+end
+
+local logo = io.open(os.getenv("HOME").."/logo", "r")
+if logo then
+    local visible = logo:read("*l") == "true"
+    logo:close()
+    hl.window_rule({match={class="hb-test"}, ["hyprbars:show_icon"]=visible})
 end

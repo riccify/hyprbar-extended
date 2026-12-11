@@ -56,10 +56,10 @@ trap 'kill "$h" 2>/dev/null || true' EXIT
 start original
 if [[ ${1:-} != --online ]]; then
     echo "corrupt" >>previous/hyprbar-extended.so
-    if bash previous/install.sh; then exit 1; fi
+    if bash previous/install.sh --local; then exit 1; fi
     cmp original "$config"
     cp "$ASSETS/hyprbar-extended.so" previous/
-    bash previous/install.sh
+    bash previous/install.sh --local
     test "$(hyprbar-extended version)" = v0.0.1
     hyprbar-extended update
     test "$(hyprbar-extended version)" = "$(bash "$ASSETS/install.sh" version)"

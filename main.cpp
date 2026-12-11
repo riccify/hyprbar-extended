@@ -350,6 +350,6 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         cleanup();
         throw;
     }
-    return {"hyprbar-extended", "Window rules for Omarchy titlebars", "riccify", "0.2.1"};
+    return {"hyprbar-extended", "Window rules for Omarchy titlebars", "riccify", "0.2.2"};
 }
 APICALL EXPORT void PLUGIN_EXIT() { cleanup(); }

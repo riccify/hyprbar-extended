@@ -16,7 +16,7 @@ inline constexpr auto keys = std::to_array<const char*>({
     "button_color", "button_size", "button_hover_color", "hover_color", "button_bg_color",
     "bar_height", "bar_padding", "bar_button_padding", "bar_buttons_alignment", "bar_precedence_over_border",
     "bar_part_of_window", "bar_blur", "bar_title_enabled", "bar_text_font", "bar_text_size", "bar_text_weight",
-    "bar_text_align", "bar_app_icon", "title", "enabled", "on_double_click", "inactive_button_color",
+    "bar_text_align", "bar_app_icon", "show_icon", "title", "enabled", "on_double_click", "inactive_button_color",
     "bar_color_inactive", "icon_on_hover", "buttons_on_hover", "button_rounding", "button_border_color", "button_border_size"
 });
 
@@ -109,7 +109,7 @@ struct Style {
         if (auto align = rules.get("bar_buttons_alignment"); align == "left" || align == "right")
             bind(c.barButtonsAlignment, align);
         bind(c.barBlur, rules.flag("bar_blur"));
-        bind(c.barAppIcon, rules.flag("bar_app_icon"));
+        bind(c.barAppIcon, rules.flag("show_icon").or_else([&] { return rules.flag("bar_app_icon"); }));
         bind(c.barPrecedenceOverBorder, rules.flag("bar_precedence_over_border"));
         bind(c.barPartOfWindow, rules.flag("bar_part_of_window"));
         bind(c.iconOnHover, rules.flag("icon_on_hover"));

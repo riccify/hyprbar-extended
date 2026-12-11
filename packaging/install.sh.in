@@ -11,9 +11,20 @@ main() {
     config="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
     marker='-- managed by hyprbar-extended'
     action=${1:-install}
+    bundle=''
+    if [[ $action == --local ]]; then
+        bundle=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+        action=install
+    fi
 
     die() { echo "hyprbar-extended: $*" >&2; exit 1; }
-    fetch() { curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$1" -o "$2"; }
+    fetch() {
+        if [[ -n $bundle ]]; then
+            cp -- "$bundle/${1##*/}" "$2"
+        else
+            curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$1" -o "$2"
+        fi
+    }
     loaded() { hyprctl -j plugin list | jq -e --arg name "$1" 'any(.[]; .name == $name)' >/dev/null; }
     verify() {
         [[ $1 =~ ^[0-9a-f]{64}$ ]] && [[ $(sha256sum < "$2" | cut -d' ' -f1) == "$1" ]] ||

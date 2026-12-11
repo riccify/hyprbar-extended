@@ -61,6 +61,10 @@ from your config, then run `hyprctl plugin unload "$PWD/hyprbar-extended.so"`.
 Unload the add-on before unloading Omarchy titlebars. Rebuild only after
 unloading the binary, or load a separate copy for testing.
 
+To install a local build with the same backup and uninstall support,
+run `packaging/package.sh v0.2.2` after `make`, then `bash dist/install.sh --local`.
+Use a version matching the build. No release download is needed.
+
 ## Example
 
 In Omarchy's Lua config, set just the properties you want to change.
@@ -69,6 +73,7 @@ In Omarchy's Lua config, set just the properties you want to change.
 o.window("brave-web.whatsapp.com__-Default", {
     ["hyprbars:bar_color"] = "#1D1F1F",
     ["hyprbars:bar_height"] = 34,
+    ["hyprbars:show_icon"] = false,
     ["hyprbars:title"] = "WhatsApp",
     ["hyprbars:title_color"] = "#e9edef",
     ["hyprbars:button_color"] = "#e9edef",
@@ -96,7 +101,8 @@ client-side decoration policies still apply.
 | `bar_padding`, `bar_button_padding` | Edge and inter-button spacing, 0–4096 |
 | `bar_buttons_alignment` | `left` or `right` |
 | `title` | Custom label. Enables the title unless explicitly disabled. An empty string hides it. |
-| `bar_title_enabled`, `bar_app_icon` | Show the title or application icon |
+| `bar_title_enabled` | Show the title |
+| `show_icon` | Show or hide the application logo without changing the buttons. Omit to inherit Omarchy’s setting. Takes priority over the older `bar_app_icon` alias. |
 | `bar_text_font`, `bar_text_size`, `bar_text_weight` | Font family, size 1–512 and weight 100–1000 or a name such as `bold` |
 | `bar_text_align` | `left` or `center` |
 | `enabled`, `bar_blur`, `bar_part_of_window`, `bar_precedence_over_border` | Boolean settings |
@@ -141,7 +147,7 @@ A `vMAJOR.MINOR.PATCH` tag starts the GitHub Actions build and creates
 a draft with the binary, installer, uninstaller and SHA256SUMS. A manual
 workflow run builds a preview artifact only. Before publishing, verify
 the draft hashes and test the exact packaged binary in a nested session.
-Run `packaging/package.sh v0.2.1` after a local build to prepare the same
+Run `packaging/package.sh v0.2.2` after a local build to prepare the same
 asset layout. Run `bash tests/installer.sh` to test checksum rejection,
 updating, a cold start, rollback and config restoration with local assets.
 Use `bash tests/installer.sh --online` to test the published latest installer.
